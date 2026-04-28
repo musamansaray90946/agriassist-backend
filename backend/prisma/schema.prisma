@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  type      String   @default("NGO")
+  users     User[]   
+  farmers   Farmer[] 
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id             String        @id @default(uuid())
+  email          String        @unique
+  passwordHash   String
+  role           String        @default("NGO_ADMIN")
+  
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  
+  createdAt      DateTime      @default(now())
+}
+
+model Farmer {
+  id             String        @id @default(uuid())
+  firstName      String
+  lastName       String
+  phoneNumber    String        @unique 
+  village        String
+  district       String
+  
+  organizationId String
+  organization   Organization  @relation(fields:[organizationId], references: [id])
+  
+  crops          CropLog[]
+  
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model CropLog {
+  id           String   @id @default(uuid())
+  farmerId     String
+  farmer       Farmer   @relation(fields:[farmerId], references: [id])
+  
+  cropType     String   
+  plantingDate DateTime
+  plotSize     Float    
+  
+  createdAt    DateTime @default(now())
+}

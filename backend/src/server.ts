@@ -1,0 +1,28 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import farmerRoutes from './routes/farmer.routes';
+import organizationRoutes from './routes/organization.routes';
+
+dotenv.config();
+
+const app = express();
+
+// Middleware
+app.use(cors());
+app.use(express.json()); // Allows us to read JSON data from the frontend
+
+// Routes
+app.use('/api/farmers', farmerRoutes);
+app.use('/api/organizations', organizationRoutes);
+
+// Health Check Route (Good for testing if the server is alive)
+app.get('/', (req, res) => {
+    res.send('AgriAssist SL API is running perfectly.');
+});
+
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+    console.log(` Server is running on http://localhost:${PORT}`);
+});
