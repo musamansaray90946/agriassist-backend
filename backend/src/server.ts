@@ -3,6 +3,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import farmerRoutes from './routes/farmer.routes';
 import organizationRoutes from './routes/organization.routes';
+import smsRoutes from './routes/sms.routes';
+import authRoutes from './routes/auth.routes';
 
 dotenv.config();
 
@@ -15,6 +17,8 @@ app.use(express.json()); // Allows us to read JSON data from the frontend
 // Routes
 app.use('/api/farmers', farmerRoutes);
 app.use('/api/organizations', organizationRoutes);
+app.use('/api/sms', smsRoutes);
+app.use('/api/auth', authRoutes);
 
 // Health Check Route (Good for testing if the server is alive)
 app.get('/', (req, res) => {
