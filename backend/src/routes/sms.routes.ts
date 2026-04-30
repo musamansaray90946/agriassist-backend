@@ -1,19 +1,32 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { sendSMS } from '../services/sms.service';
+import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
+import { z } from 'zod';
 
 const router = Router();
 
-// POST /api/sms/broadcast
-router.post('/broadcast', async (req: Request, res: Response): Promise<any> => {
-    try {
-        const { organizationId, message } = req.body;
+// Max 160 characters to save money on SMS segmentation!
+const broadcastSchema = z.object({
+    message: z.string().min(1).max(160, "SMS messages must be under 160 characters")
+});
 
-        if (!organizationId || !message) {
-            return res.status(400).json({ error: "Organization ID and message are required." });
+// POST /api/sms/broadcast (SECURED WITH requireAuth)
+router.post('/broadcast', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
+    try {
+        // SECURITY: Extract organizationId from the JWT Token, not the body!
+        const organizationId = req.user?.organizationId;
+        if (!organizationId) {
+            return res.status(403).json({ error: "Unauthorized access." });
         }
 
-        // 1. Fetch all farmers belonging to this NGO
+        const validation = broadcastSchema.safeParse(req.body);
+        if (!validation.success) {
+            return res.status(400).json({ errors: validation.error.format() });
+        }
+
+        const { message } = validation.data;
+
         const farmers = await prisma.farmer.findMany({
             where: { organizationId }
         });
@@ -25,8 +38,6 @@ router.post('/broadcast', async (req: Request, res: Response): Promise<any> => {
         let successCount = 0;
         let failCount = 0;
 
-        // 2. Loop through farmers and send SMS
-        // We use a safe try/catch inside the loop so one bad phone number doesn't crash the whole broadcast!
         for (const farmer of farmers) {
             try {
                 await sendSMS(farmer.phoneNumber, message);

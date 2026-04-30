@@ -6,7 +6,12 @@ import { z } from 'zod';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
+
+// FAIL-FAST SECURITY CHECK
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+    throw new Error('FATAL: JWT_SECRET must be set in .env');
+}
 
 // --- Validation Schemas ---
 const registerAdminSchema = z.object({
@@ -104,7 +109,7 @@ router.post('/login', async (req: Request, res: Response): Promise<any> => {
 router.get('/me', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         // req.user exists because the requireAuth middleware successfully decoded the token
-        const userId = req.user.userId;
+        const userId = req.user?.userId;
 
         const user = await prisma.user.findUnique({
             where: { id: userId },

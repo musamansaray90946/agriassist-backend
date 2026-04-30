@@ -20,6 +20,14 @@ const cropLogSchema = z.object({
     plotSize: z.number().positive("Plot size must be greater than zero")
 });
 
+const updateFarmerSchema = z.object({
+    firstName: z.string().min(2).optional(),
+    lastName: z.string().min(2).optional(),
+    phoneNumber: z.string().min(8).optional(),
+    village: z.string().min(1).optional(),
+    district: z.string().min(1).optional()
+});
+
 // --- Helpers ---
 const normalizePhoneNumber = (phone: string): string => {
     let cleaned = phone.replace(/\s+/g, '');
@@ -33,7 +41,7 @@ const normalizePhoneNumber = (phone: string): string => {
 
 // --- Routes ---
 
-// 1. Register a new farmer (SECURED with requireAuth)
+// 1. Register a new farmer (SECURED)
 router.post('/register', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const validation = registerFarmerSchema.safeParse(req.body);
@@ -43,8 +51,6 @@ router.post('/register', requireAuth, async (req: AuthRequest, res: Response): P
 
         const data = validation.data;
         const normalizedPhone = normalizePhoneNumber(data.phoneNumber);
-
-        // SECRET WEAPON: Get the NGO ID directly from the logged-in user's token!
         const organizationId = req.user.organizationId;
 
         const existingFarmer = await prisma.farmer.findUnique({
@@ -59,7 +65,7 @@ router.post('/register', requireAuth, async (req: AuthRequest, res: Response): P
             data: {
                 ...data,
                 phoneNumber: normalizedPhone,
-                organizationId // Automatically assigns them to the logged-in Admin's NGO
+                organizationId
             }
         });
 
@@ -70,7 +76,7 @@ router.post('/register', requireAuth, async (req: AuthRequest, res: Response): P
     }
 });
 
-// 2. Log a crop for a specific farmer (SECURED with requireAuth)
+// 2. Log a crop for a specific farmer (SECURED)
 router.post('/:farmerId/crops', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const { farmerId } = req.params;
@@ -83,7 +89,6 @@ router.post('/:farmerId/crops', requireAuth, async (req: AuthRequest, res: Respo
 
         const data = validation.data;
 
-        // SECURITY CHECK: Does this farmer exist AND do they belong to THIS Admin's NGO?
         const farmer = await prisma.farmer.findFirst({
             where: { 
                 id: farmerId,
@@ -111,10 +116,9 @@ router.post('/:farmerId/crops', requireAuth, async (req: AuthRequest, res: Respo
     }
 });
 
-// 3. Get all farmers for YOUR NGO (SECURED with requireAuth)
+// 3. Get all farmers for YOUR NGO (SECURED)
 router.get('/', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
-        // No need for a query parameter! We know who they are asking for based on the token.
         const organizationId = req.user.organizationId;
 
         const farmers = await prisma.farmer.findMany({
@@ -126,6 +130,75 @@ router.get('/', requireAuth, async (req: AuthRequest, res: Response): Promise<an
     } catch (error) {
         console.error("[Fetch Farmers Error]:", error);
         return res.status(500).json({ error: "Internal server error fetching farmers." });
+    }
+});
+
+// 4. Get a SINGLE farmer by their ID (SECURED)
+router.get('/:id', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const organizationId = req.user.organizationId;
+
+        const farmer = await prisma.farmer.findFirst({
+            where: { 
+                id: id,
+                organizationId: organizationId 
+            },
+            include: { crops: true } 
+        });
+
+        if (!farmer) {
+            return res.status(404).json({ error: "Farmer not found or access denied." });
+        }
+
+        return res.status(200).json({ data: farmer });
+    } catch (error) {
+        console.error("[Fetch Single Farmer Error]:", error);
+        return res.status(500).json({ error: "Internal server error." });
+    }
+});
+
+// 5. Update a farmer's details (SECURED)
+router.put('/:id', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
+    try {
+        const { id } = req.params;
+        const organizationId = req.user.organizationId;
+
+        const validation = updateFarmerSchema.safeParse(req.body);
+        if (!validation.success) {
+            return res.status(400).json({ errors: validation.error.format() });
+        }
+
+        let dataToUpdate = validation.data;
+
+        if (dataToUpdate.phoneNumber) {
+            dataToUpdate.phoneNumber = normalizePhoneNumber(dataToUpdate.phoneNumber);
+            
+            const existing = await prisma.farmer.findUnique({
+                where: { phoneNumber: dataToUpdate.phoneNumber }
+            });
+            if (existing && existing.id !== id) {
+                return res.status(400).json({ error: "This phone number is already registered to another farmer." });
+            }
+        }
+
+        const farmer = await prisma.farmer.findFirst({
+            where: { id: id, organizationId: organizationId }
+        });
+
+        if (!farmer) {
+            return res.status(404).json({ error: "Farmer not found or access denied." });
+        }
+
+        const updatedFarmer = await prisma.farmer.update({
+            where: { id: id },
+            data: dataToUpdate
+        });
+
+        return res.status(200).json({ message: "Farmer updated successfully", data: updatedFarmer });
+    } catch (error) {
+        console.error("[Update Farmer Error]:", error);
+        return res.status(500).json({ error: "Internal server error." });
     }
 });
 
