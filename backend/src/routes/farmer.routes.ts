@@ -1,6 +1,7 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { z } from 'zod';
+import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
 
 const router = Router();
 
@@ -10,34 +11,30 @@ const registerFarmerSchema = z.object({
     lastName: z.string().min(2, "Last name is too short"),
     phoneNumber: z.string().min(8, "Phone number is invalid"),
     village: z.string().min(1, "Village is required"),
-    district: z.string().min(1, "District is required"),
-    organizationId: z.string().uuid("Invalid Organization ID")
+    district: z.string().min(1, "District is required")
 });
 
 const cropLogSchema = z.object({
     cropType: z.string().min(2, "Crop type is required"),
-    plantingDate: z.string(), // format: "YYYY-MM-DD"
+    plantingDate: z.string(), 
     plotSize: z.number().positive("Plot size must be greater than zero")
 });
 
 // --- Helpers ---
-// Cleans up messy local phone numbers and ensures it has the country code
 const normalizePhoneNumber = (phone: string): string => {
     let cleaned = phone.replace(/\s+/g, '');
-    
     if (cleaned.startsWith('0')) {
         cleaned = '+232' + cleaned.substring(1);
     } else if (!cleaned.startsWith('+')) {
         cleaned = '+' + cleaned;
     }
-    
     return cleaned;
 };
 
 // --- Routes ---
 
-// 1. Register a new farmer
-router.post('/register', async (req: Request, res: Response): Promise<any> => {
+// 1. Register a new farmer (SECURED with requireAuth)
+router.post('/register', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const validation = registerFarmerSchema.safeParse(req.body);
         if (!validation.success) {
@@ -46,6 +43,9 @@ router.post('/register', async (req: Request, res: Response): Promise<any> => {
 
         const data = validation.data;
         const normalizedPhone = normalizePhoneNumber(data.phoneNumber);
+
+        // SECRET WEAPON: Get the NGO ID directly from the logged-in user's token!
+        const organizationId = req.user.organizationId;
 
         const existingFarmer = await prisma.farmer.findUnique({
             where: { phoneNumber: normalizedPhone }
@@ -58,7 +58,8 @@ router.post('/register', async (req: Request, res: Response): Promise<any> => {
         const newFarmer = await prisma.farmer.create({
             data: {
                 ...data,
-                phoneNumber: normalizedPhone
+                phoneNumber: normalizedPhone,
+                organizationId // Automatically assigns them to the logged-in Admin's NGO
             }
         });
 
@@ -69,10 +70,11 @@ router.post('/register', async (req: Request, res: Response): Promise<any> => {
     }
 });
 
-// 2. Log a crop for a specific farmer
-router.post('/:farmerId/crops', async (req: Request, res: Response): Promise<any> => {
+// 2. Log a crop for a specific farmer (SECURED with requireAuth)
+router.post('/:farmerId/crops', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const { farmerId } = req.params;
+        const organizationId = req.user.organizationId;
         
         const validation = cropLogSchema.safeParse(req.body);
         if (!validation.success) {
@@ -81,13 +83,16 @@ router.post('/:farmerId/crops', async (req: Request, res: Response): Promise<any
 
         const data = validation.data;
 
-        // Verify the farmer actually exists before adding a crop
-        const farmer = await prisma.farmer.findUnique({
-            where: { id: farmerId }
+        // SECURITY CHECK: Does this farmer exist AND do they belong to THIS Admin's NGO?
+        const farmer = await prisma.farmer.findFirst({
+            where: { 
+                id: farmerId,
+                organizationId: organizationId 
+            }
         });
 
         if (!farmer) {
-            return res.status(404).json({ error: "Farmer not found in the system." });
+            return res.status(404).json({ error: "Farmer not found or you do not have permission to edit them." });
         }
 
         const newCrop = await prisma.cropLog.create({
@@ -106,18 +111,15 @@ router.post('/:farmerId/crops', async (req: Request, res: Response): Promise<any
     }
 });
 
-// 3. Get all farmers for a specific NGO/Organization
-router.get('/', async (req: Request, res: Response): Promise<any> => {
+// 3. Get all farmers for YOUR NGO (SECURED with requireAuth)
+router.get('/', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
-        const { organizationId } = req.query;
-        
-        if (!organizationId) {
-            return res.status(400).json({ error: "Organization ID is required in the query parameters." });
-        }
+        // No need for a query parameter! We know who they are asking for based on the token.
+        const organizationId = req.user.organizationId;
 
         const farmers = await prisma.farmer.findMany({
-            where: { organizationId: String(organizationId) },
-            include: { crops: true } // Magic Prisma feature: pulls their crop history too!
+            where: { organizationId: organizationId },
+            include: { crops: true } 
         });
 
         return res.status(200).json({ data: farmers });
