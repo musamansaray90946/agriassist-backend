@@ -16,7 +16,10 @@ const registerFarmerSchema = z.object({
 
 const cropLogSchema = z.object({
     cropType: z.string().min(2, "Crop type is required"),
-    plantingDate: z.string(), 
+    plantingDate: z.string().refine(
+        (date) => !isNaN(Date.parse(date)), 
+        { message: "Invalid date format" }
+    ),
     plotSize: z.number().positive("Plot size must be greater than zero")
 });
 
@@ -51,7 +54,7 @@ router.post('/register', requireAuth, async (req: AuthRequest, res: Response): P
 
         const data = validation.data;
         const normalizedPhone = normalizePhoneNumber(data.phoneNumber);
-        const organizationId = req.user.organizationId;
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
 
         const existingFarmer = await prisma.farmer.findUnique({
             where: { phoneNumber: normalizedPhone }
@@ -80,7 +83,7 @@ router.post('/register', requireAuth, async (req: AuthRequest, res: Response): P
 router.post('/:farmerId/crops', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const { farmerId } = req.params;
-        const organizationId = req.user.organizationId;
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
         
         const validation = cropLogSchema.safeParse(req.body);
         if (!validation.success) {
@@ -119,7 +122,7 @@ router.post('/:farmerId/crops', requireAuth, async (req: AuthRequest, res: Respo
 // 3. Get all farmers for YOUR NGO (SECURED)
 router.get('/', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
-        const organizationId = req.user.organizationId;
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
 
         const farmers = await prisma.farmer.findMany({
             where: { organizationId: organizationId },
@@ -137,7 +140,7 @@ router.get('/', requireAuth, async (req: AuthRequest, res: Response): Promise<an
 router.get('/:id', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const { id } = req.params;
-        const organizationId = req.user.organizationId;
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
 
         const farmer = await prisma.farmer.findFirst({
             where: { 
@@ -162,7 +165,7 @@ router.get('/:id', requireAuth, async (req: AuthRequest, res: Response): Promise
 router.put('/:id', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const { id } = req.params;
-        const organizationId = req.user.organizationId;
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
 
         const validation = updateFarmerSchema.safeParse(req.body);
         if (!validation.success) {

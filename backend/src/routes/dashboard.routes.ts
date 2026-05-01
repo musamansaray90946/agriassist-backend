@@ -1,12 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
 
 const router = Router();
 
-router.get('/stats', requireAuth, async (req: Request, res: Response): Promise<void> => {
+router.get('/stats', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
-        const organizationId = (req as AuthRequest).user?.organizationId;
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
 
         const totalFarmers = await prisma.farmer.count({
             where: { organizationId }
@@ -27,23 +27,16 @@ router.get('/stats', requireAuth, async (req: Request, res: Response): Promise<v
             where: { farmer: { organizationId } },
             _sum: { plotSize: true }
         });
-
-        const totalAcreage = acreageAgg._sum.plotSize ?? 0;
+        const totalAcreage = acreageAgg._sum.plotSize || 0;
 
         const recentFarmers = await prisma.farmer.findMany({
             where: { organizationId },
             orderBy: { createdAt: 'desc' },
             take: 5,
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                village: true,
-                createdAt: true
-            }
+            select: { id: true, firstName: true, lastName: true, village: true, createdAt: true }
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             data: {
                 totalFarmers,
                 totalCropsLogged: cropGroup.reduce((acc, curr) => acc + curr._count.cropType, 0),
@@ -52,9 +45,10 @@ router.get('/stats', requireAuth, async (req: Request, res: Response): Promise<v
                 recentFarmers
             }
         });
+
     } catch (error) {
-        console.error('[Dashboard Stats Error]:', error);
-        res.status(500).json({ error: 'Internal server error fetching dashboard stats.' });
+        console.error("[Dashboard Stats Error]:", error);
+        return res.status(500).json({ error: "Internal server error fetching dashboard stats." });
     }
 });
 

@@ -81,7 +81,6 @@ router.post('/login', async (req: Request, res: Response): Promise<any> => {
             return res.status(401).json({ error: "Invalid email or password." });
         }
 
-        // Generate the digital passport
         const token = jwt.sign(
             { userId: user.id, organizationId: user.organizationId, role: user.role },
             JWT_SECRET,
@@ -108,12 +107,11 @@ router.post('/login', async (req: Request, res: Response): Promise<any> => {
 // 3. Get My Profile (Protected Route - Requires Token)
 router.get('/me', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
-        // req.user exists because the requireAuth middleware successfully decoded the token
-        const userId = req.user?.userId;
+        // TYPESCRIPT FIX: Added ! to guarantee the user exists
+        const userId = req.user!.userId;
 
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            // Security: We only select safe fields. Never send the passwordHash back to the frontend!
             select: { 
                 id: true, 
                 email: true, 

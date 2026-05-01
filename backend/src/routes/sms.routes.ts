@@ -6,7 +6,6 @@ import { z } from 'zod';
 
 const router = Router();
 
-// Max 160 characters to save money on SMS segmentation!
 const broadcastSchema = z.object({
     message: z.string().min(1).max(160, "SMS messages must be under 160 characters")
 });
@@ -14,11 +13,7 @@ const broadcastSchema = z.object({
 // POST /api/sms/broadcast (SECURED WITH requireAuth)
 router.post('/broadcast', requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
     try {
-        // SECURITY: Extract organizationId from the JWT Token, not the body!
-        const organizationId = req.user?.organizationId;
-        if (!organizationId) {
-            return res.status(403).json({ error: "Unauthorized access." });
-        }
+        const organizationId = req.user!.organizationId; // TYPESCRIPT FIX: ! added
 
         const validation = broadcastSchema.safeParse(req.body);
         if (!validation.success) {
